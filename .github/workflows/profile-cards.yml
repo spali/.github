@@ -91,7 +91,7 @@ jobs:
         run: .profile/scripts/profile-cards.sh check >/dev/null
       - name: Render ${{ matrix.card }}
         id: render
-        uses: stats-organization/github-readme-stats-action@2c498845f71017821efaad14293ebc736156ef21 # v2.1.0
+        uses: stats-organization/github-readme-stats-action@e867442cca6115477f84d4b8c37dc6f340df6dbe # v2.1.1
         with:
           card: ${{ matrix.card }}
           options: ${{ matrix.options }}
