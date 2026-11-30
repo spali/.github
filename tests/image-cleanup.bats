@@ -82,9 +82,10 @@ wf() {
 }
 
 @test "workflow configures the cleanup action" {
-  grep -q 'uses: dataaxiom/ghcr-cleanup-action@d52806a0dc70b430571a37da1fde39733ffd640f # v1.2.2$' \
+  # pinned by sha with its version, any version (Renovate updates it)
+  grep -qE 'uses: dataaxiom/ghcr-cleanup-action@[0-9a-f]{40} # v[0-9]+\.[0-9]+\.[0-9]+$' \
     "$BATS_TEST_DIRNAME/../.github/workflows/image-cleanup.yml"
-  [ "$(wf '.jobs.cleanup.steps[2].uses')" = 'dataaxiom/ghcr-cleanup-action@d52806a0dc70b430571a37da1fde39733ffd640f' ]
+  [[ $(wf '.jobs.cleanup.steps[2].uses') =~ ^dataaxiom/ghcr-cleanup-action@[0-9a-f]{40}$ ]]
   run wf '.jobs.cleanup.steps[2].with'
   [ "$output" = '{"token":"${{ github.token }}","owner":"${{ github.repository_owner }}","package":"${{ inputs.package || github.event.repository.name }}","delete-tags":"*-pr.*,*-next","exclude-tags":"${{ steps.keep.outputs.tags }}","delete-untagged":true,"delete-orphaned-images":true,"older-than":"2 hours"}' ]
 }
