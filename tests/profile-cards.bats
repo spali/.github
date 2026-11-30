@@ -155,7 +155,10 @@ wf() {
 @test "workflow fails the card job on a data error" {
   [ "$(wf '.jobs.card.steps[] | select(.id == "render") | .with.fail_on_error')" = true ]
   [ "$(wf '.jobs.card.steps[] | select(.id == "render") | .with.token')" = '${{ secrets.token }}' ]
-  [[ $(wf '.jobs.card.steps[] | select(.id == "render") | .uses') == stats-organization/github-readme-stats-action@2c498845f71017821efaad14293ebc736156ef21 ]]
+  # pinned by sha with its version, any version (Renovate updates it)
+  [[ $(wf '.jobs.card.steps[] | select(.id == "render") | .uses') =~ ^stats-organization/github-readme-stats-action@[0-9a-f]{40}$ ]]
+  grep -qE 'uses: stats-organization/github-readme-stats-action@[0-9a-f]{40} # v[0-9]+\.[0-9]+\.[0-9]+$' \
+    "$BATS_TEST_DIRNAME/../.github/workflows/profile-cards.yml"
 }
 
 @test "workflow commits only after all cards succeeded" {
