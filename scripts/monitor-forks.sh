@@ -128,6 +128,41 @@ mirror_compare() {
   return 1
 }
 
+# SINCE_DEFS: jq functions for the time since which upstream commits are
+# missing. Commit dates tell when a commit was made, not when it reached the
+# upstream branch: commits of a merged pull request keep the dates of its
+# branch, a local merge pushed days later keeps the date of its first parent.
+# - cut: the compare answer lists fewer commits than are missing (GitHub
+#   lists at most 250).
+# - committed_since (on a compare answer): the committer date of the oldest
+#   missing commit on the first-parent line of the upstream head, or of the
+#   oldest commit of the answer when it is cut or has no single head.
+# - pushed_since (on [compare answer, upstream activity]): the time of the
+#   oldest upstream push or merge whose new head is a missing commit; for a
+#   cut answer or without such an entry committed_since.
+# shellcheck disable=SC2016 # jq program, not shell
+SINCE_DEFS='
+  def cut: (.ahead_by // 0) > (.commits // [] | length);
+  def committed_since:
+    (.commits // []) as $c
+    | ($c[0].commit.committer.date // empty) as $first
+    | if cut or any($c[]; .sha == null) then $first
+      else
+        ($c | map({key: .sha, value: .}) | from_entries) as $m
+        | [$c[].parents[]?.sha] as $p
+        | [$c[] | select(.sha as $s | $p | index($s) | not)] as $heads
+        | if ($heads | length) != 1 then $first
+          else [$heads[0] | recurse($m[.parents[0].sha // ""] // empty)
+                | .commit.committer.date // empty] | min // $first
+          end
+      end;
+  def pushed_since:
+    .[0] as $cmp
+    | [$cmp.commits[]?.sha // empty] as $miss
+    | (if $cmp | cut then null
+       else [.[1][]? | select(.after as $a | $miss | index($a)) | .timestamp // empty] | min
+       end) // ($cmp | committed_since);'
+
 # check_branches REPO ENTRY DEFAULT UPSTREAM_REPO UPSTREAM_DEFAULT CONTRIB TB
 # UB PUSHED compares the default branch (unless declared) with the upstream
 # default branch, each declared branch with its onto upstream and each
@@ -138,13 +173,15 @@ mirror_compare() {
 # URL-encoded); a mirror (UPSTREAM_REPO empty) in the mirror itself, which
 # fails when the upstream commit is not there yet: the branch then differs
 # and only the last push PUSHED tells its age.
-# auto (and followed): missing commits older than 48 h are fork-behind;
+# auto (and followed): commits missing for more than 48 h are fork-behind
+# (a fork: since the upstream push, from the upstream activity; a mirror:
+# since the commit on the upstream first-parent line, see SINCE_DEFS);
 # manual: rebase-pending. A declared or followed branch missing in the target
 # is fork-behind. The contribution branches CONTRIB (JSON array of names)
 # are left out: the sync never writes them.
 check_branches() {
   local repo=$1 entry=$2 default=$3 up=$4 updef=$5 contrib=$6 tb=$7 ub=$8 pushed=$9
-  local list name sha onto uri usha rebase body n date rc
+  local list name sha onto uri usha rebase body act n date rc
   json_out fork-behind "$repo" list -r --argjson e "$entry" --arg def "$default" --arg updef "$updef" \
     --argjson c "$contrib" --slurpfile u "$ub" '
     (map({key: .name, value: .sha}) | from_entries) as $sha |
@@ -189,11 +226,16 @@ check_branches() {
       finding info rebase-pending "$repo" "$name: $n upstream commits to rebase onto $onto"
       continue
     fi
-    json_out fork-behind "$repo" date -r '.commits[0].commit.committer.date // empty' <<<"$body" || continue
+    if [[ -n $up ]]; then
+      act=$(fetch fork-behind "$repo" "repos/$up/activity?ref=$uri&per_page=100") || continue
+      json_out fork-behind "$repo" date -rs "$SINCE_DEFS pushed_since" < <(printf '%s\n%s\n' "$body" "$act") || continue
+    else
+      json_out fork-behind "$repo" date -r "$SINCE_DEFS committed_since" <<<"$body" || continue
+    fi
     if [[ -z $date ]]; then
       parse_failed fork-behind "$repo"
     elif too_old "$date"; then
-      finding red fork-behind "$repo" "$name: $n upstream commits missing, oldest from $date"
+      finding red fork-behind "$repo" "$name: $n upstream commits missing since $date"
     fi
   done <<<"$list"
 }

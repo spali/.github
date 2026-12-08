@@ -61,6 +61,7 @@ run_script() {
   respond_jq "$UB" '[{name: "dev"}, {name: "main"}]'
   respond_jq "$PRS" '[]'
   respond_jq '*repos/up/f/compare/*' '{ahead_by: 0, commits: []}'
+  respond_jq '*repos/up/f/activity?*' '[]'
   run --separate-stderr "$SCRIPT"
   [ "$status" -eq 0 ]
   [ -z "$output" ]
@@ -135,14 +136,14 @@ repo_of() { jq -rs --arg c "$1" 'map(select(.check == $c)) | .[0].repo' "$FINDIN
   run_script
   [ "$(count fork-behind)" -eq 1 ]
   [ "$(level fork-behind)" = red ]
-  [ "$(message fork-behind)" = "main: 3 upstream commits missing, oldest from 2026-11-01T00:00:00Z" ]
+  [ "$(message fork-behind)" = "main: 3 upstream commits missing since 2026-11-01T00:00:00Z" ]
 }
 
 @test "auto branch behind its onto is fork-behind" {
   respond_jq "$FEAT" "$(behind 2 2026-11-10T00:00:00Z)"
   run_script
   [ "$(count fork-behind)" -eq 1 ]
-  [ "$(message fork-behind)" = "feat: 2 upstream commits missing, oldest from 2026-11-10T00:00:00Z" ]
+  [ "$(message fork-behind)" = "feat: 2 upstream commits missing since 2026-11-10T00:00:00Z" ]
 }
 
 @test "behind less than 48 h is no finding" {
@@ -156,6 +157,93 @@ repo_of() { jq -rs --arg c "$1" 'map(select(.check == $c)) | .[0].repo' "$FINDIN
   respond_jq "$MAIN" "$(behind 1 2026-11-12T11:59:59Z)"
   run_script
   [ "$(count fork-behind)" -eq 1 ]
+}
+
+# merged MERGE_DATE: a compare answer for a pull request merged upstream at
+# MERGE_DATE: commits a (2026-10-01, side branch), b (merge of the upstream
+# default into the side branch, 2026-10-02) and m (the merge commit on the
+# upstream line, MERGE_DATE; first parent outside the answer).
+merged() {
+  jq -nc --arg a "$(sha 11)" --arg b "$(sha 12)" --arg m "$(sha 13)" --arg base "$(sha 1)" --arg d "$1" '
+    {ahead_by: 3, commits: [
+      {sha: $a, parents: [{sha: $base}], commit: {committer: {date: "2026-10-01T00:00:00Z"}}},
+      {sha: $b, parents: [{sha: $a}, {sha: $base}], commit: {committer: {date: "2026-10-02T00:00:00Z"}}},
+      {sha: $m, parents: [{sha: $base}, {sha: $b}], commit: {committer: {date: $d}}}]}'
+}
+
+@test "old commits of a pull request merged upstream less than 48 h ago are no finding" {
+  merged 2026-11-14T11:30:00Z | gh_respond "$MAIN" -
+  run_script
+  [ ! -s "$FINDINGS" ]
+}
+
+@test "the age of missing commits is the oldest one on the upstream first-parent line" {
+  merged 2026-11-10T00:00:00Z | gh_respond "$MAIN" -
+  run_script
+  [ "$(count fork-behind)" -eq 1 ]
+  [ "$(message fork-behind)" = "main: 3 upstream commits missing since 2026-11-10T00:00:00Z" ]
+}
+
+@test "the first-parent line counts every missing commit on it" {
+  # x (old, on the line) <- m (merge, recent): x counts
+  jq -nc --arg x "$(sha 14)" --arg m "$(sha 13)" --arg s "$(sha 11)" --arg base "$(sha 1)" '
+    {ahead_by: 3, commits: [
+      {sha: $s, parents: [{sha: $base}], commit: {committer: {date: "2026-10-01T00:00:00Z"}}},
+      {sha: $x, parents: [{sha: $base}], commit: {committer: {date: "2026-11-05T00:00:00Z"}}},
+      {sha: $m, parents: [{sha: $x}, {sha: $s}], commit: {committer: {date: "2026-11-14T11:00:00Z"}}}]}' |
+    gh_respond "$MAIN" -
+  run_script
+  [ "$(message fork-behind)" = "main: 3 upstream commits missing since 2026-11-05T00:00:00Z" ]
+}
+
+@test "a cut compare answer falls back to its oldest commit" {
+  merged 2026-11-14T11:30:00Z | jq -c '.ahead_by = 300' | gh_respond "$MAIN" -
+  respond_jq '*repos/up/f/activity?ref=dev&per_page=100' \
+    "[{timestamp: \"2026-11-14T11:30:00Z\", after: \"$(sha 13)\"}]"
+  run_script
+  [ "$(message fork-behind)" = "main: 300 upstream commits missing since 2026-10-01T00:00:00Z" ]
+}
+
+# The upstream activity tells when commits reached the upstream branch; the
+# first-parent line above is only the fallback without a matching entry.
+# push AFTER_SHA_N TIME: an activity entry whose new head is sha N.
+push() { printf '{timestamp: "%s", activity_type: "push", before: "%s", after: "%s"}' "$2" "$(sha 9)" "$(sha "$1")"; }
+
+@test "a local merge pushed upstream less than 48 h ago is no finding" {
+  # m is a local merge whose first parent x was committed days before the push
+  jq -nc --arg x "$(sha 14)" --arg m "$(sha 13)" --arg base "$(sha 1)" '
+    {ahead_by: 2, commits: [
+      {sha: $x, parents: [{sha: $base}], commit: {committer: {date: "2026-11-05T00:00:00Z"}}},
+      {sha: $m, parents: [{sha: $x}, {sha: $base}], commit: {committer: {date: "2026-11-14T11:00:00Z"}}}]}' |
+    gh_respond "$MAIN" -
+  respond_jq '*repos/up/f/activity?ref=dev&per_page=100' "[$(push 13 2026-11-14T11:00:30Z), $(push 1 2026-11-01T00:00:00Z)]"
+  run_script
+  [ ! -s "$FINDINGS" ]
+  grep -qF 'repos/up/f/activity?ref=dev&per_page=100' "$GH_LOG"
+}
+
+@test "the oldest upstream push of a missing commit is the time since" {
+  merged 2026-11-14T11:30:00Z | gh_respond "$MAIN" -
+  respond_jq '*repos/up/f/activity?ref=dev&per_page=100' \
+    "[$(push 13 2026-11-14T11:30:00Z), $(push 12 2026-11-12T11:00:00Z), $(push 1 2026-11-01T00:00:00Z)]"
+  run_script
+  [ "$(count fork-behind)" -eq 1 ]
+  [ "$(message fork-behind)" = "main: 3 upstream commits missing since 2026-11-12T11:00:00Z" ]
+}
+
+@test "the activity is read for the URL-encoded onto branch only when commits are missing" {
+  respond_jq "$FEAT" "$(behind 1 2026-11-14T00:00:00Z)"
+  run_script
+  grep -qF 'repos/up/f/activity?ref=main&per_page=100' "$GH_LOG"
+  [ "$(grep -c 'repos/up/f/activity' "$GH_LOG")" -eq 1 ]
+}
+
+@test "unreadable upstream activity is check-failed" {
+  respond_jq "$MAIN" "$(behind 1 2026-11-14T00:00:00Z)"
+  gh_fail '*repos/up/f/activity?*' 'gh: Server Error (HTTP 500)'
+  run_script
+  [ "$(count check-failed)" -eq 1 ]
+  [ "$(count fork-behind)" -eq 0 ]
 }
 
 @test "declared default branch follows its declaration" {
@@ -271,7 +359,7 @@ follow() {
   run_script
   [ "$(count fork-behind)" -eq 1 ]
   [ "$(level fork-behind)" = red ]
-  [ "$(message fork-behind)" = "rel/1: 2 upstream commits missing, oldest from 2026-11-01T00:00:00Z" ]
+  [ "$(message fork-behind)" = "rel/1: 2 upstream commits missing since 2026-11-01T00:00:00Z" ]
 }
 
 @test "followed branch missing in the target is fork-behind" {
@@ -416,7 +504,7 @@ no_commit() { gh_fail "$MCMP$1" 'gh: Not Found (HTTP 404)'; }
   respond_jq "$MCMP$(sha 1)...$(sha 9)" '{ahead_by: 0}'
   run_script
   [ "$(count fork-behind)" -eq 1 ]
-  [ "$(message fork-behind)" = "main: 3 upstream commits missing, oldest from 2026-11-01T00:00:00Z" ]
+  [ "$(message fork-behind)" = "main: 3 upstream commits missing since 2026-11-01T00:00:00Z" ]
 }
 
 # behind_mirror PUSHED_AT: main and the followed rel/1 lack the upstream
@@ -697,7 +785,7 @@ pure_fork_external() {
   respond_jq "$MAIN" "$(behind 3 2026-11-01T00:00:00Z)"
   run_script
   [ "$(count fork-behind)" -eq 1 ]
-  [ "$(message fork-behind)" = "main: 3 upstream commits missing, oldest from 2026-11-01T00:00:00Z" ]
+  [ "$(message fork-behind)" = "main: 3 upstream commits missing since 2026-11-01T00:00:00Z" ]
   # the declared branches of the old config are gone: feat and wip are left alone
   run ! grep -F "$(sha 2)" "$GH_LOG"
 }

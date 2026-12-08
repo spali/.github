@@ -321,8 +321,16 @@ an archived one, remove or pin the entry (see
 
 - branches (forks and mirrors alike): the default branch misses commits of
   the upstream default branch, or a branch declared with `rebase: auto`
-  misses commits of its `onto`, and the oldest missing commit is older than
-  48 hours (`main: 3 upstream commits missing, oldest from …`). A declared
+  misses commits of its `onto`, for more than 48 hours
+  (`main: 3 upstream commits missing since …`). For a fork, "since" is the
+  oldest push or merge in the upstream activity of that branch whose new head
+  is a missing commit: commit dates tell when a commit was made, not when it
+  reached the branch (a pull request merged today keeps the dates of its
+  branch, a local merge pushed today the date of its first parent). For a
+  mirror, for more than 250 missing commits, or without such an activity
+  entry, it is the committer date of the oldest missing commit on the
+  first-parent line of the upstream branch (more than 250: the oldest
+  missing commit). A declared
   default branch follows its declaration. An upstream branch that matches a
   `follow` pattern is compared with the target branch of the same name the
   same way. A declared or followed branch that does not exist in the target
