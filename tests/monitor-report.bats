@@ -882,11 +882,11 @@ J
 @test "times in messages are shown in report.timezone, daylight saving included" {
   findings < <(printf '%s\n' \
     '{"level":"red","check":"fork-behind","repo":"o/f","message":"1 tags differ, last push 2024-10-28T06:59:24Z"}' \
-    '{"level":"red","check":"fork-behind","repo":"o/g","message":"main: 3 upstream commits missing, oldest from 2024-07-01T12:00:00.5Z"}')
+    '{"level":"red","check":"fork-behind","repo":"o/g","message":"main: 3 upstream commits missing since 2024-07-01T12:00:00.5Z"}')
   config < <(jq '.report = {timezone: "Europe/Zurich"}' "$CONFIG")
   run "$REPORT"
   [[ $output == *'| 1 tags differ, last push 2024-10-28 07:59 CET |'* ]]
-  [[ $output == *'| main: 3 upstream commits missing, oldest from 2024-07-01 14:00 CEST |'* ]]
+  [[ $output == *'| main: 3 upstream commits missing since 2024-07-01 14:00 CEST |'* ]]
   [[ $output != *'T06:59:24Z'* && $output != *'T12:00:00.5Z'* ]]
 }
 
