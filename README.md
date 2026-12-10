@@ -255,7 +255,7 @@ There is no bypass. Settings → Rules → Rulesets → `main` → Enforcement s
 
 ## Set up a new repository
 
-Works for any language. Steps 1–4 are files, 5–9 are settings.
+Works for any language. Steps 1–4 are files, 5–10 are settings.
 
 1. **Workflows:** copy [`examples/caller/pr.yml`](examples/caller/pr.yml) to
    `.github/workflows/pr.yml` and one of the release examples to
@@ -326,7 +326,16 @@ Works for any language. Steps 1–4 are files, 5–9 are settings.
      -f approval_policy=all_external_contributors
    ```
    Turn off what the repository does not use (wiki, projects, discussions).
-7. **Rulesets** (after the workflows ran once, so the check names exist).
+7. **Actions policy** (public repositories only, before the first pull
+   request): GitHub blocks the event `pull_request_target` in public
+   repositories unless an Actions policy allows it; without one `pr.yml` ends
+   in `startup_failure` and `pr / check` never reports. Settings → Actions →
+   Policies → New policy: enforcement *Active*, target workflow
+   `.github/workflows/pr.yml` only, allowed event `pull_request_target`, and
+   restrict the actors to those who open pull requests (e.g. the Maintain role
+   and the Renovate app). Check it with
+   `gh api repos/spali/<repo>/actions/policies`.
+8. **Rulesets** (after the workflows ran once, so the check names exist).
    Put the repository's own required checks next to `pr / check`:
    ```sh
    gh api -X POST repos/spali/<repo>/rulesets --input - <<'EOF'
@@ -347,9 +356,9 @@ Works for any language. Steps 1–4 are files, 5–9 are settings.
     "rules": [{"type": "update"}]}
    EOF
    ```
-8. **Renovate app:** make sure the Renovate GitHub app has access to the
+9. **Renovate app:** make sure the Renovate GitHub app has access to the
    repository (GitHub → Settings → Applications → Renovate → Configure).
-9. **Image repositories only:** if the `image-cleanup` job cannot delete,
+10. **Image repositories only:** if the `image-cleanup` job cannot delete,
    note that the action needs the repository to have the Admin role under the
    package's Manage Actions access (package settings).
 
@@ -465,7 +474,7 @@ It checks five groups (archived repositories only by the Lists check):
 
 | Group | Repositories | Checks |
 |---|---|---|
-| Release flow and settings | central repositories (those that use this flow) | stale dev builds and `-next` pre-releases, orphan tags, several drafts, pin behind the latest release, alert/PVR/Actions settings, rulesets |
+| Release flow and settings | central repositories (those that use this flow) | stale dev builds and `-next` pre-releases, orphan tags, several drafts, pin behind the latest release, alert/PVR/Actions settings, `pull_request_target` policy, rulesets |
 | Health | all repositories that are no fork and not under `forks:` | merge settings, Renovate auto-merge config, red `main`, open Renovate pull requests, unanswered pull requests and issues, disabled workflows, Dependabot and code scanning alerts, branches of merged pull requests |
 | Forks | the own forks and the entries under `forks` in `repos.yml` | repository missing, settings, upstream commits or refs missing for 48 h, manual rebases pending (not for pinned ones); delete candidates (not the forks in `lists.external`), old pull requests, branches of merged upstream pull requests |
 | Lists | all repositories, archived ones too | GitHub Lists that contradict forks or mirrors (archived repositories stay in the normal lists, see [freeze a fork or mirror](docs/monitor-checks.md#freeze-a-fork-or-mirror); forks and entries in a forks list; no own repositories in `lists.external`, except forks and mirrors); repositories without the release flow; the last run of the control repository's sync failed |

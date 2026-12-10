@@ -31,6 +31,8 @@ actions_json() { jq -c "${1:-.}" "$FIX/settings-actions.json" | gh_respond '*spa
 list_json() { jq -c "${1:-.}" "$FIX/rulesets-list.json" | gh_respond '*repos/spali/a/rulesets' -; }
 main_json() { jq -c "${1:-.}" "$FIX/ruleset-main.json" | gh_respond '*repos/spali/a/rulesets/27269150' -; }
 tags_json() { jq -c "${1:-.}" "$FIX/ruleset-release-tags.json" | gh_respond '*repos/spali/a/rulesets/27269153' -; }
+policies_json() { jq -c "${1:-.}" "$FIX/actions-policies.json" | gh_respond '*repos/spali/a/actions/policies?per_page=100*' -; }
+policy_json() { jq -c "${1:-.}" "$FIX/actions-policy.json" | gh_respond "*repos/spali/a/actions/policies/${2:-28987}" -; }
 
 # Registered responses are first-match-wins: a test's own answers come first,
 # the compliant defaults fill the rest.
@@ -40,6 +42,8 @@ run_script() {
   list_json
   main_json
   tags_json
+  policies_json
+  policy_json
   run --separate-stderr "$SCRIPT"
   [ "$status" -eq 0 ]
   [ -z "$output" ]
@@ -109,6 +113,111 @@ level() { jq -rs --arg c "$1" 'map(select(.check == $c)) | .[0].level' "$FINDING
   run_script
   [ "$(count settings-actions)" -eq 1 ]
   [ "$(message settings-actions)" = 'default_workflow_permissions: got "write", want "read"; can_approve_pull_request_reviews: got true, want false' ]
+}
+
+@test "settings-event-policy is red without a policy" {
+  policies_json '.total_count = 0 | .policies = []'
+  run_script
+  [ "$(count settings-event-policy)" -eq 1 ]
+  [ "$(level settings-event-policy)" = red ]
+  [ "$(message settings-event-policy)" = "no active Actions policy allows pull_request_target for .github/workflows/pr.yml" ]
+  run ! grep -q 'actions/policies/' "$GH_LOG"
+}
+
+@test "settings-event-policy ignores policies that are not active" {
+  policies_json '.policies[0].enforcement = "disabled"'
+  run_script
+  [ "$(message settings-event-policy)" = "no active Actions policy allows pull_request_target for .github/workflows/pr.yml" ]
+  run ! grep -q 'actions/policies/28987' "$GH_LOG"
+}
+
+@test "settings-event-policy is red when the policy allows other events only" {
+  policy_json '(.rules[] | select(.type == "restrict_action_events") | .parameters.allowed_events) = ["pull_request"]'
+  run_script
+  [ "$(message settings-event-policy)" = "no active Actions policy allows pull_request_target for .github/workflows/pr.yml" ]
+}
+
+@test "settings-event-policy is red when the policy targets another workflow" {
+  policy_json '.conditions.workflow_path.include = [".github/workflows/other.yml"]'
+  run_script
+  [ "$(message settings-event-policy)" = "no active Actions policy allows pull_request_target for .github/workflows/pr.yml" ]
+}
+
+@test "settings-event-policy is red when the policy applies to all workflows" {
+  policy_json '.conditions.workflow_path.include = []'
+  run_script
+  [ "$(count settings-event-policy)" -eq 1 ]
+  [ "$(message settings-event-policy)" = 'policy "Allow pull_request_target for pr.yml" (id 28987): applies to all workflows' ]
+}
+
+@test "settings-event-policy is red when the policy has no workflow condition" {
+  policy_json 'del(.conditions)'
+  run_script
+  [ "$(message settings-event-policy)" = 'policy "Allow pull_request_target for pr.yml" (id 28987): applies to all workflows' ]
+}
+
+@test "settings-event-policy is red when the policy covers more workflows" {
+  policy_json '.conditions.workflow_path.include += [".github/workflows/a.yml", ".github/workflows/b.yml"]'
+  run_script
+  [ "$(message settings-event-policy)" = 'policy "Allow pull_request_target for pr.yml" (id 28987): applies to more workflows than .github/workflows/pr.yml: .github/workflows/a.yml, .github/workflows/b.yml' ]
+}
+
+@test "settings-event-policy is red when the actors are not restricted" {
+  policy_json '.rules |= map(select(.type != "restrict_actions_actors"))'
+  run_script
+  [ "$(message settings-event-policy)" = 'policy "Allow pull_request_target for pr.yml" (id 28987): rule restrict_actions_actors: missing' ]
+}
+
+@test "settings-event-policy is red when no actor is allowed" {
+  policy_json '(.rules[] | select(.type == "restrict_actions_actors") | .parameters.allowed_actors) = [] | .conditions.workflow_path.include = []'
+  run_script
+  [ "$(count settings-event-policy)" -eq 1 ]
+  [ "$(message settings-event-policy)" = 'policy "Allow pull_request_target for pr.yml" (id 28987): applies to all workflows; policy "Allow pull_request_target for pr.yml" (id 28987): rule restrict_actions_actors: no allowed actors' ]
+}
+
+@test "settings-event-policy accepts any allowed actors" {
+  policy_json '(.rules[] | select(.type == "restrict_actions_actors") | .parameters.allowed_actors) = [{"id": 5, "type": "RepositoryRole"}]'
+  run_script
+  [ ! -s "$FINDINGS" ]
+}
+
+@test "settings-event-policy reports a broad policy next to a narrow one" {
+  policies_json '.total_count = 2 | .policies += [.policies[0] | .id = 30000 | .name = "everything"]'
+  policy_json '.id = 30000 | .name = "everything" | .conditions.workflow_path.include = []' 30000
+  run_script
+  [ "$(count settings-event-policy)" -eq 1 ]
+  [ "$(message settings-event-policy)" = 'policy "everything" (id 30000): applies to all workflows' ]
+}
+
+@test "settings-event-policy is skipped for private repositories" {
+  inventory true
+  run_script
+  [ "$(count settings-event-policy)" -eq 1 ]
+  [ "$(level settings-event-policy)" = skip ]
+  [ "$(message settings-event-policy)" = "private repository" ]
+  run ! grep -q actions/policies "$GH_LOG"
+}
+
+@test "settings-event-policy API errors are check-failed" {
+  gh_fail '*repos/spali/a/actions/policies?per_page=100*' 'gh: Not Found (HTTP 404)'
+  run_script
+  [ "$(count settings-event-policy)" -eq 0 ]
+  [ "$(message check-failed)" = "settings-event-policy: gh: Not Found (HTTP 404)" ]
+  [ "$(level check-failed)" = red ]
+}
+
+@test "settings-event-policy detail errors are check-failed" {
+  gh_fail '*repos/spali/a/actions/policies/28987' 'gh: Server Error (HTTP 502)'
+  run_script
+  [ "$(count settings-event-policy)" -eq 0 ]
+  [ "$(message check-failed)" = "settings-event-policy: gh: Server Error (HTTP 502)" ]
+}
+
+@test "settings-event-policy unparsable answers are check-failed" {
+  echo '{"message": "nope"}' | gh_respond '*repos/spali/a/actions/policies?per_page=100*' -
+  run_script
+  [ "$(count settings-event-policy)" -eq 0 ]
+  [ "$(message check-failed)" = "settings-event-policy: cannot parse API response" ]
 }
 
 @test "ruleset-main is red when the ruleset is missing" {

@@ -331,6 +331,7 @@ J
 {"level":"info","check":"list-none","repo":"o/r","message":"m"}
 {"level":"info","check":"fork-behind","repo":"o/r","message":"m"}
 {"level":"red","check":"settings-fork-approval","repo":"o/fa","message":"m"}
+{"level":"red","check":"settings-event-policy","repo":"o/ep","message":"m"}
 {"level":"red","check":"stale-branch","repo":"o/sb","message":"m","item":3}
 {"level":"red","check":"renovate-automerge","repo":"o/ra","message":".github/renovate.json: automergeStrategy: got null, want \"rebase\""}
 J
@@ -342,6 +343,7 @@ J
   [[ $output == *"[Security settings](https://github.com/o/r/settings/security_analysis)"* ]]
   [[ $output == *"[Actions settings](https://github.com/o/r/settings/actions)"* ]]
   [[ $output == *"[Actions settings](https://github.com/o/fa/settings/actions)"* ]]
+  [[ $output == *"[Actions settings](https://github.com/o/ep/settings/actions)"* ]]
   [[ $output == *"[Branches](https://github.com/o/sb/branches)"* ]]
   [[ $output == *"[Rulesets](https://github.com/o/r/settings/rules)"* ]]
   [[ $output == *"[Actions](https://github.com/o/r/actions)"* ]]
