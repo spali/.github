@@ -278,7 +278,11 @@ resets the draft; repeat.
    vulnerability reporting, unused features off), Actions settings (read-only
    token, no PR approval) and the two rulesets from the README; list the repository's own
    required checks plus `pr / check`. Create the rulesets after the check names
-   exist (after the first PR ran).
+   exist (after the first PR ran). Public repositories also need, before the
+   first PR, an Actions policy (README step 7): active, workflow
+   `.github/workflows/pr.yml` only, event `pull_request_target`, restricted
+   actors; without it GitHub blocks `pull_request_target` and `pr.yml` ends
+   in `startup_failure`.
 7. First release: a repository without a published release has no baseline;
    the first draft lists no PRs. Release that draft (or an exception version)
    to create the baseline.
@@ -500,9 +504,10 @@ issue and the log of the failed step. Explanations for humans:
 | `settings-alerts` | Dependabot alerts are off | enable them (owner approval) |
 | `settings-pvr` | private vulnerability reporting is off (public repo) | enable it (owner approval) |
 | `settings-actions` | default workflow permissions are not read-only, or Actions may approve PRs | fix the setting (owner approval) |
+| `settings-event-policy` | a public repository has no active Actions policy that allows `pull_request_target` for `.github/workflows/pr.yml` (README "Set up", step 7; without it `pr.yml` ends in `startup_failure` and `pr / check` never reports), or that policy is broader than needed: no or more workflow paths than `pr.yml`, actors not restricted (missing or empty `restrict_actions_actors`); not checked on private repositories | add or narrow the policy (owner approval) |
 | `settings-fork-approval` | fork pull request workflows of outside contributors run without approval (public repository with Actions on; all owned repositories) | require approval for all external contributors (owner approval) |
 | `funding` (info) | the sponsor button does not match: off in an own repository with a `FUNDING.yml`, or on in a fork or mirror (its `FUNDING.yml` is the upstream's) | turn *Sponsorships* on or off (owner approval) |
-| `ruleset-main` | the `main` ruleset is missing or differs (README step 7); not checked on private repositories under the Free plan | restore it (owner approval) |
+| `ruleset-main` | the `main` ruleset is missing or differs (README step 8); not checked on private repositories under the Free plan | restore it (owner approval) |
 | `ruleset-tags` | the tag ruleset is missing or differs; not checked on private repositories under the Free plan | restore it (owner approval) |
 | `main-red` | the latest run of a workflow on the default branch failed (the monitor's own workflow in the control repository is not checked) | fix the cause, re-run |
 | `renovate-stale` | a Renovate PR is open for more than 7 days | review and merge, or close it |
@@ -560,6 +565,12 @@ issue and the log of the failed step. Explanations for humans:
   Not applicable are only the tested answers in `scripts/monitor-lib.sh`
   (code scanning `no analysis found` or `not enabled`, `Dependabot alerts are
   disabled for this repository`, the ruleset message above).
+- Since 2026-12-08 GitHub blocks `pull_request_target` in public repositories
+  unless an Actions policy (Settings → Actions → Policies, per repository on a
+  personal account) allows it; the `pr.yml` run then ends in `startup_failure`
+  and `pr / check` never reports. `repos/R/actions/policies` answers
+  `{"total_count":0,"policies":[]}` when there is none; the list has no rules
+  and conditions, read them per id (`repos/R/actions/policies/<id>`).
 - `gh` stderr can contain extra lines around the error (e.g. a missing scope
   hint): the message is the line ending in `(HTTP nnn)`; n/a patterns match the
   whole stderr.

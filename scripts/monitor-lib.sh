@@ -6,7 +6,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 MONITOR_CHECKS=(
   devbuild-closed-pr orphan-tag several-drafts next-stale pin-behind
   settings-merge settings-alerts settings-pvr settings-actions
-  settings-fork-approval funding
+  settings-event-policy settings-fork-approval funding
   ruleset-main ruleset-tags main-red renovate-stale renovate-automerge workflow-disabled
   dependabot-alert code-scanning-alert unanswered stale-branch
   fork-missing fork-settings fork-behind fork-delete-candidate
@@ -45,6 +45,8 @@ MONITOR_TODO='{
     "text": "Reporters of a public repository cannot send a vulnerability privately: enable private vulnerability reporting."},
   "settings-actions": {"category": "cleanup", "areas": ["settings"], "title": "Fix the Actions permissions",
     "text": "Workflows get write permissions by default, or Actions may approve pull requests: set the workflow token to read-only and turn off approving pull requests."},
+  "settings-event-policy": {"category": "cleanup", "areas": ["settings"], "title": "Allow pull_request_target for pr.yml",
+    "text": "GitHub blocks `pull_request_target` in public repositories without an Actions policy, so the pull request workflow fails and `pr / check` never reports: add an active policy for `.github/workflows/pr.yml` only, with the event `pull_request_target` and restricted actors."},
   "settings-fork-approval": {"category": "cleanup", "areas": ["settings", "health", "forks"], "title": "Require approval for fork pull request workflows",
     "text": "Workflows of pull requests from forks run without approval and can pick a self-hosted runner: require approval for all external contributors."},
   "funding": {"category": "cleanup", "areas": ["settings", "health", "forks"], "title": "Fix the sponsor button",

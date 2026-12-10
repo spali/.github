@@ -71,7 +71,7 @@ $cfg[0] as $cfg
       elif $c == "renovate-automerge" then ["Renovate config", "\($r | gh)/blob/HEAD/\(.message // "" | split(": ")[0])"]
       elif $c == "settings-merge" or $c == "funding" then ["Settings", "\($r | gh)/settings"]
       elif $c == "settings-alerts" or $c == "settings-pvr" then ["Security settings", "\($r | gh)/settings/security_analysis"]
-      elif $c == "settings-actions" or $c == "settings-fork-approval" then ["Actions settings", "\($r | gh)/settings/actions"]
+      elif $c == "settings-actions" or $c == "settings-event-policy" or $c == "settings-fork-approval" then ["Actions settings", "\($r | gh)/settings/actions"]
       elif $c == "ruleset-main" or $c == "ruleset-tags" then ["Rulesets", "\($r | gh)/settings/rules"]
       elif $c == "main-red" or $c == "workflow-disabled" or $c == "fork-workflows-active" then ["Actions", "\($r | gh)/actions"]
       elif $c == "unanswered" then ["Issues", "\($r | gh)/issues"]
