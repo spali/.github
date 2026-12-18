@@ -113,7 +113,7 @@ jobs:
           persist-credentials: false
       - name: Repositories token
         id: list-token
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: ${{ inputs.app-client-id }}
           private-key: ${{ secrets.app-key }}
@@ -135,7 +135,7 @@ jobs:
       - name: Runner token
         id: runner-token
         if: ${{ contains(steps.matrix.outputs.runner, 'self-hosted') && steps.matrix.outputs.repos != '[]' }}
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: ${{ inputs.app-client-id }}
           private-key: ${{ secrets.app-key }}
@@ -170,7 +170,7 @@ jobs:
       - *scripts
       - name: Metadata token
         id: meta-token
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: ${{ inputs.app-client-id }}
           private-key: ${{ secrets.app-key }}
@@ -190,7 +190,7 @@ jobs:
       - name: Create token
         id: create-token
         if: ${{ steps.exists.outputs.exists != 'true' && steps.exists.outputs.kind == 'fork' }}
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: ${{ inputs.app-client-id }}
           private-key: ${{ secrets.app-key }}
@@ -205,7 +205,7 @@ jobs:
         run: .sync/scripts/sync.sh create "$REPO"
       - name: Repository token
         id: repo-token
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: ${{ inputs.app-client-id }}
           private-key: ${{ secrets.app-key }}
