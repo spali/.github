@@ -241,7 +241,8 @@ Delete a tag: `git push --delete origin vA && git tag -d vA`.
 
 ```sh
 gh release download vX.Y.Z --repo spali/<repo> --pattern '<file>' --pattern checksums.txt
-gh attestation verify <file> --repo spali/<repo>
+# the reusable workflow in spali/.github signs, so --repo alone fails
+gh attestation verify <file> --repo spali/<repo> --signer-repo spali/.github
 # stricter: the file was attested by the shared publish workflow
 gh attestation verify <file> --repo spali/<repo> \
   --signer-workflow spali/.github/.github/workflows/release-publish.yml
