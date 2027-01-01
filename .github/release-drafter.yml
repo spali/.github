@@ -74,7 +74,7 @@ categories:
   - type: 'version-resolver'
     semver-increment: patch
 
-change-template: '* $TITLE (#$NUMBER) $AUTHORS'
+change-template: '* $CHANGE_TITLE ($CHANGE_REFERENCE) $CHANGE_AUTHORS'
 change-title-escapes: '\<*_&'
 template: |
   $CHANGES

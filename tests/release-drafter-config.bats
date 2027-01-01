@@ -67,17 +67,27 @@ LIST
   [ "$(yq '.name-template' "$CONFIG")" = 'v$RESOLVED_VERSION' ]
 }
 
+# release-drafter v8 rejects the old names ($TITLE, $NUMBER, $AUTHORS, ...)
+@test "change-template uses only the variables of release-drafter v8" {
+  template=$(yq '.change-template' "$CONFIG")
+  run grep -oE '\$[A-Z_]+' <<<"$template"
+  [ "$output" = "$(printf '%s\n' '$CHANGE_TITLE' '$CHANGE_REFERENCE' '$CHANGE_AUTHORS')" ]
+}
+
 # Top-level keys of drafter/schema.json and autolabeler/schema.json of
-# release-drafter v7.10.0 (the version pinned in release-prepare.yml and
+# release-drafter v8.1.0 (the version pinned in release-prepare.yml and
 # pr.yml). Unknown keys are silently ignored by release-drafter.
 known_keys='_extends autolabeler categories category-template change-author-template
+change-authors-exclude-bots change-authors-exclude-merge-commits
 change-authors-final-separator change-authors-separator change-body-escapes change-template
-change-title-escapes commitish exclude-contributors exclude-labels exclude-paths
-filter-by-commitish filter-by-range footer group-changes header history-limit include-labels
-include-paths include-pre-releases latest name-template new-contributor-template
-no-changes-template no-contributors-template no-new-contributor-template prerelease
-prerelease-identifier pull-request-limit replacers sort-by sort-direction sync-labels
-tag-prefix tag-template template version-resolver version-template'
+change-title-escapes commit-template commitish discussion-category-name exclude-contributors
+exclude-labels exclude-paths filter-by-commitish filter-by-range footer group-changes header
+history-limit include-commits include-issues include-labels include-paths
+include-pre-releases issue-template latest name-template new-contributor-template
+no-changes-template no-contributors-template no-new-contributor-template pr-template
+prerelease prerelease-identifier preserve-manual-content pull-request-limit replacers
+sort-by sort-direction sync-labels tag-prefix tag-template template use-linked-issues
+version-resolver version-template'
 
 @test "config uses only keys release-drafter knows" {
   unknown=()
