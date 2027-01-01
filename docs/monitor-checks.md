@@ -93,22 +93,27 @@ requests.
 
 ## settings-event-policy
 
-🔴 No active Actions policy allows the event `pull_request_target` for
-`.github/workflows/pr.yml`, or such a policy is broader than needed: it
-applies to all workflows (no workflow path) or to more than `pr.yml`, or it
-does not restrict the actors (no actor rule, or an empty one); the finding
-names the policy and the problem. Since 2026-12-08 GitHub blocks
-`pull_request_target` in public repositories unless a policy allows it. The
-pull request workflow (`pr.yml`) then ends in `startup_failure`, the required
-check `pr / check` never reports, and every pull request hangs, Renovate's
-too. Which actors are allowed is not checked (their ids differ per
-repository). ⚪ Not checked for private repositories (the block does not apply
-there).
+🔴 The latest `pr.yml` run of Renovate or the owner ended in
+`startup_failure`. The usual cause: since 2026-12-08 GitHub blocks
+`pull_request_target` in public repositories unless an Actions policy allows
+it. The required check `pr / check` then never reports, and every pull request
+hangs, Renovate's too. An error in `pr.yml` itself (e.g. a wrong pin) looks the
+same: open the linked run.
+
+The monitor judges the runs, not the policy: reading policies needs
+Administration: write, and the monitor app is read-only. So it does not see a
+policy that is broader than needed. Runs of other people do not count (the
+policy is meant to block them).
+
+⚪ Not checked for private repositories (the block does not apply there), and
+when Renovate and the owner have had no `pr.yml` run since 2026-12-08.
 
 **Fix:** Settings → Actions → Policies → New policy: enforcement *Active*,
-target workflow `.github/workflows/pr.yml`, allowed event
+target workflow `.github/workflows/pr.yml` only, allowed event
 `pull_request_target`, restrict the actors (e.g. the Maintain role and the
-Renovate app). Check it with `gh api repos/spali/<repo>/actions/policies`.
+Renovate app). Check it with `gh api repos/spali/<repo>/actions/policies`. The
+finding goes away after the next `pr.yml` run, e.g. when you add a label to an
+open pull request.
 
 ## settings-fork-approval
 

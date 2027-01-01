@@ -99,59 +99,41 @@ RULESET_PROBLEMS='
 # The workflow that must run on pull_request_target (examples/caller/pr.yml).
 PR_WORKFLOW=.github/workflows/pr.yml
 
-# Problems of the Actions policies (the policy details, read with -s into one
-# array; $wf is the workflow path).
-# A policy counts when it is active, allows the event pull_request_target and
-# applies to $wf (workflow_path include lists it, or is empty: all workflows).
-# Prints "" when one exists and none of them is broader than needed, else the
-# problems joined by "; ".
-EVENT_POLICY_PROBLEMS='
-  def policy_name: "policy \(.name | tojson) (id \(.id))";
-  [ .[] | select(.enforcement == "active") |
-    select(any(.rules[]?; .type == "restrict_action_events" and
-      (.parameters.allowed_events // [] | index("pull_request_target")))) |
-    (.conditions.workflow_path.include // []) as $inc |
-    select(($inc | length) == 0 or ($inc | index($wf))) |
-    . as $p |
-    [ (if ($inc | length) == 0 then "applies to all workflows"
-       elif ($inc | length) > 1 then "applies to more workflows than \($wf): \($inc - [$wf] | join(", "))"
-       else empty end),
-      (([.rules[]? | select(.type == "restrict_actions_actors")] | first) as $a |
-       if $a == null then "rule restrict_actions_actors: missing"
-       elif ($a.parameters.allowed_actors // [] | length) == 0 then "rule restrict_actions_actors: no allowed actors"
-       else empty end)
-    ] | map("\($p | policy_name): \(.)") ] as $found |
-  if ($found | length) == 0 then "no active Actions policy allows pull_request_target for \($wf)"
-  else $found | add // [] | join("; ") end'
+# GitHub blocks pull_request_target since this day; older runs prove nothing.
+EVENT_POLICY_SINCE=2026-12-08
 
-# check_event_policy REPO PRIVATE: settings-event-policy. Since 2026-12-08
-# GitHub blocks pull_request_target in public repositories unless an Actions
-# policy allows it; without one pr.yml ends in startup_failure and the
-# required check pr / check never reports. The default block does not apply
-# to private repositories, so they are skipped without a call (PRIVATE is
-# "true"). The actors of the policy differ per repository: only an empty
-# list is a problem.
+# check_event_policy REPO PRIVATE: settings-event-policy. GitHub blocks
+# pull_request_target in public repositories unless an Actions policy allows
+# it; without one pr.yml ends in startup_failure and the required check
+# pr / check never reports. Reading the policies needs Administration: write,
+# which the read-only monitor app must not have, so the check looks at the
+# effect: the latest completed pr.yml run. Only runs of Renovate and the owner
+# count: the policy restricts the actors, so a blocked outside contributor is
+# intended. The default block does not apply to private repositories, so they
+# are skipped without a call (PRIVATE is "true").
 check_event_policy() {
-  local repo=$1 check=settings-event-policy body ids id details problems
+  local repo=$1 check=settings-event-policy body latest
   if [[ $2 == true ]]; then
     finding skip "$check" "$repo" "private repository"
     return 0
   fi
-  body=$(fetch "$check" "$repo" "repos/$repo/actions/policies?per_page=100" --paginate) || return 0
-  json_out "$check" "$repo" ids -r '
-    if (.policies | type) != "array" then error("no policies") else . end |
-    .policies[] | select(.enforcement == "active") | .id' <<<"$body" || return 0
-  details=$(mktemp)
-  # shellcheck disable=SC2064 # expand now
-  trap "rm -f '$details'; trap - RETURN" RETURN
-  while IFS= read -r id; do
-    [[ -n $id ]] || continue
-    body=$(fetch "$check" "$repo" "repos/$repo/actions/policies/$id") || return 0
-    printf '%s\n' "$body" >>"$details"
-  done <<<"$ids"
-  json_out "$check" "$repo" problems -rs --arg wf "$PR_WORKFLOW" \
-    "$EVENT_POLICY_PROBLEMS" "$details" || return 0
-  report "$check" "$repo" "$problems"
+  body=$(fetch "$check" "$repo" \
+    "repos/$repo/actions/runs?event=pull_request_target&created=%3E%3D$EVENT_POLICY_SINCE&per_page=100") || return 0
+  json_out "$check" "$repo" latest -r --arg wf "$PR_WORKFLOW" --arg owner "${repo%%/*}" '
+    if (.workflow_runs | type) != "array" then error("no runs") else . end |
+    [.workflow_runs[] | select(.path == $wf and .status == "completed") |
+      select((.actor.login // "" | ascii_downcase) as $a |
+        $a == "renovate[bot]" or $a == ($owner | ascii_downcase))] |
+    max_by(.created_at) |
+    if . == null then "none"
+    elif .conclusion == "startup_failure" then
+      "the latest pr.yml run of \(.actor.login) ended in startup_failure (\(.created_at[:10])), no Actions policy allows pull_request_target? \(.html_url)"
+    else "" end' <<<"$body" || return 0
+  if [[ $latest == none ]]; then
+    finding skip "$check" "$repo" "no pr.yml run of Renovate or the owner since $EVENT_POLICY_SINCE"
+    return 0
+  fi
+  report "$check" "$repo" "$latest"
 }
 
 # check_rulesets REPO
