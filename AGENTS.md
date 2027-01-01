@@ -504,7 +504,7 @@ issue and the log of the failed step. Explanations for humans:
 | `settings-alerts` | Dependabot alerts are off | enable them (owner approval) |
 | `settings-pvr` | private vulnerability reporting is off (public repo) | enable it (owner approval) |
 | `settings-actions` | default workflow permissions are not read-only, or Actions may approve PRs | fix the setting (owner approval) |
-| `settings-event-policy` | a public repository has no active Actions policy that allows `pull_request_target` for `.github/workflows/pr.yml` (README "Set up", step 7; without it `pr.yml` ends in `startup_failure` and `pr / check` never reports), or that policy is broader than needed: no or more workflow paths than `pr.yml`, actors not restricted (missing or empty `restrict_actions_actors`); not checked on private repositories | add or narrow the policy (owner approval) |
+| `settings-event-policy` | the latest completed `pr.yml` run of Renovate or the owner in a public repository ended in `startup_failure`: usually no Actions policy allows `pull_request_target` (README "Set up", step 7), so `pr / check` never reports; not checked on private repositories and without such a run since 2026-12-08. The policy itself is not read (needs Administration: write) | open the run; add the policy (owner approval), then trigger `pr.yml` again |
 | `settings-fork-approval` | fork pull request workflows of outside contributors run without approval (public repository with Actions on; all owned repositories) | require approval for all external contributors (owner approval) |
 | `funding` (info) | the sponsor button does not match: off in an own repository with a `FUNDING.yml`, or on in a fork or mirror (its `FUNDING.yml` is the upstream's) | turn *Sponsorships* on or off (owner approval) |
 | `ruleset-main` | the `main` ruleset is missing or differs (README step 8); not checked on private repositories under the Free plan | restore it (owner approval) |
@@ -571,6 +571,9 @@ issue and the log of the failed step. Explanations for humans:
   and `pr / check` never reports. `repos/R/actions/policies` answers
   `{"total_count":0,"policies":[]}` when there is none; the list has no rules
   and conditions, read them per id (`repos/R/actions/policies/<id>`).
+  Reading both needs Administration: **write** for an app token (403 `Resource
+  not accessible by integration` with read), so the monitor looks at the
+  `pr.yml` runs instead.
 - `gh` stderr can contain extra lines around the error (e.g. a missing scope
   hint): the message is the line ending in `(HTTP nnn)`; n/a patterns match the
   whole stderr.
